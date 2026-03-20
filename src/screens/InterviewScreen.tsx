@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import { useMicVAD } from '@ricky0123/vad-react';
 import { useInterview } from '../context/InterviewContext';
 import { executeCode } from '../services/judge0';
-import { transcribeAudio, getInterviewerReply, playTTS } from '../services/gemini';
+import { transcribeAudio, getInterviewerReply, playTTS, getFeedback } from '../services/gemini';
 import type { ExecutionResult } from '../types';
 
 const MONACO_LANGUAGE: Record<string, string> = {
@@ -57,6 +58,11 @@ export default function InterviewScreen() {
   const introPlayedRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  const navigate = useNavigate();
+  const [submitPhase, setSubmitPhase] = useState<'idle' | 'executing' | 'scoring' | 'error'>('idle');
+  const [submitError, setSubmitError] = useState('');
+  const [pendingResults, setPendingResults] = useState<ExecutionResult[] | null>(null);
 
   const problem = state.problem!;
 
@@ -145,6 +151,42 @@ export default function InterviewScreen() {
     }
   };
 
+  const scoreFeedback = async (execResults: ExecutionResult[]) => {
+    setSubmitPhase('scoring');
+    try {
+      const feedback = await getFeedback(
+        problem.title,
+        problem.description,
+        stateRef.current.language,
+        stateRef.current.code,
+        stateRef.current.turns,
+        execResults
+      );
+      dispatch({ type: 'SET_FEEDBACK', feedback });
+      setSubmitPhase('idle');
+      navigate('/feedback');
+    } catch {
+      setSubmitPhase('error');
+      setSubmitError('Feedback generation failed.');
+    }
+  };
+
+  const handleSubmit = async () => {
+    setSubmitPhase('executing');
+    setSubmitError('');
+    let execResults: ExecutionResult[];
+    try {
+      execResults = await executeCode(state.code, state.language, problem.id, 'submit');
+      dispatch({ type: 'SET_EXECUTION_RESULTS', results: execResults });
+      setPendingResults(execResults);
+    } catch (e) {
+      setSubmitPhase('error');
+      setSubmitError(e instanceof Error ? e.message : 'Execution failed. Try again.');
+      return;
+    }
+    await scoreFeedback(execResults);
+  };
+
   return (
     <div style={{ display: 'flex', height: '100vh', flexDirection: 'column' }}>
       {/* Voice bar */}
@@ -185,10 +227,26 @@ export default function InterviewScreen() {
 
         {/* Right pane: editor + run */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-          <div style={{ padding: '0.5rem', borderBottom: '1px solid #ccc', display: 'flex', gap: '0.5rem' }}>
+          <div style={{ padding: '0.5rem', borderBottom: '1px solid #ccc', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             <button onClick={handleRun} disabled={running}>
               {running ? 'Running...' : 'Run'}
             </button>
+            <button
+              onClick={handleSubmit}
+              disabled={submitPhase === 'executing' || submitPhase === 'scoring' || running}
+            >
+              {submitPhase === 'executing' ? 'Running tests...' : submitPhase === 'scoring' ? 'Scoring...' : 'Submit'}
+            </button>
+            {submitPhase === 'error' && (
+              <span style={{ color: 'red', marginLeft: '0.5rem' }}>
+                {submitError}
+                {pendingResults && (
+                  <button onClick={() => scoreFeedback(pendingResults)} style={{ marginLeft: '0.5rem' }}>
+                    Retry Feedback
+                  </button>
+                )}
+              </span>
+            )}
             <span>{state.language}</span>
           </div>
           <div style={{ flex: 1 }}>
