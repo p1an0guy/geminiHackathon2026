@@ -1,3 +1,11 @@
+import { useAuth } from '../context/AuthContext';
+
 export default function SetupScreen() {
-  return <div>SetupScreen — coming in Task 3</div>;
+  const { signOut } = useAuth();
+  return (
+    <div>
+      <p>SetupScreen — coming in Task 3</p>
+      <button onClick={signOut}>Log out</button>
+    </div>
+  );
 }

@@ -1,4 +1,5 @@
 import { Navigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { useInterview } from '../context/InterviewContext';
 
 interface Props {
@@ -8,18 +9,17 @@ interface Props {
   requireFeedback?: boolean;
 }
 
-// Placeholder: auth check will be wired in Task 2 via Supabase session
-// For now, requireAuth is a no-op so routes are reachable during development
-export default function ProtectedRoute({ children, requireProblem, requireFeedback }: Props) {
+export default function ProtectedRoute({ children, requireAuth, requireProblem, requireFeedback }: Props) {
+  const { user, loading } = useAuth();
   const { state } = useInterview();
 
-  if (requireProblem && !state.problem) {
-    return <Navigate to="/setup" replace />;
-  }
+  if (loading) return <div>Loading...</div>;
 
-  if (requireFeedback && !state.feedback) {
-    return <Navigate to="/setup" replace />;
-  }
+  if (requireAuth && !user) return <Navigate to="/" replace />;
+
+  if (requireProblem && !state.problem) return <Navigate to="/setup" replace />;
+
+  if (requireFeedback && !state.feedback) return <Navigate to="/setup" replace />;
 
   return <>{children}</>;
 }
