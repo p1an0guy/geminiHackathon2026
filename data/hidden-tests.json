@@ -1,0 +1,61 @@
+{
+  "two-sum": [
+    { "input": [[1,2,3,4,5], 9], "expected": [3,4] },
+    { "input": [[-1,-2,-3,-4,-5], -8], "expected": [2,4] },
+    { "input": [[0,4,3,0], 0], "expected": [0,3] },
+    { "input": [[1,1000000000], 1000000001], "expected": [0,1] }
+  ],
+  "best-time-to-buy-and-sell-stock": [
+    { "input": [[2,4,1]], "expected": 2 },
+    { "input": [[1,2]], "expected": 1 },
+    { "input": [[3,3,3,3]], "expected": 0 },
+    { "input": [[1,4,2,7,3,9]], "expected": 8 }
+  ],
+  "valid-palindrome": [
+    { "input": ["0P"], "expected": false },
+    { "input": ["Was it a car or a cat I saw?"], "expected": true },
+    { "input": ["No lemon, no melon"], "expected": true },
+    { "input": ["hello"], "expected": false }
+  ],
+  "binary-search": [
+    { "input": [[5], 5], "expected": 0 },
+    { "input": [[1,3,5,7,9], 3], "expected": 1 },
+    { "input": [[1,3,5,7,9], 6], "expected": -1 },
+    { "input": [[-10,-5,0,5,10], 0], "expected": 2 }
+  ],
+  "maximum-subarray": [
+    { "input": [[-1]], "expected": -1 },
+    { "input": [[-2,-1]], "expected": -1 },
+    { "input": [[0,0,0]], "expected": 0 },
+    { "input": [[1,2,3,4,5]], "expected": 15 }
+  ],
+  "number-of-islands": [
+    { "input": [[["1"]]], "expected": 1 },
+    { "input": [[["0"]]], "expected": 0 },
+    { "input": [[["1","0"],["0","1"]]], "expected": 2 },
+    { "input": [[["1","1"],["1","1"]]], "expected": 1 }
+  ],
+  "longest-substring-without-repeating-characters": [
+    { "input": [""], "expected": 0 },
+    { "input": ["au"], "expected": 2 },
+    { "input": ["dvdf"], "expected": 3 },
+    { "input": ["abcdefghij"], "expected": 10 }
+  ],
+  "find-minimum-in-rotated-sorted-array": [
+    { "input": [[1]], "expected": 1 },
+    { "input": [[2,1]], "expected": 1 },
+    { "input": [[3,1,2]], "expected": 1 },
+    { "input": [[5,6,7,8,9,1,2,3,4]], "expected": 1 }
+  ],
+  "climbing-stairs": [
+    { "input": [1], "expected": 1 },
+    { "input": [4], "expected": 5 },
+    { "input": [5], "expected": 8 },
+    { "input": [10], "expected": 89 }
+  ],
+  "three-sum": [
+    { "input": [[-2,0,0,2,2]], "expected": [[-2,0,2]] },
+    { "input": [[0,0,0,0]], "expected": [[0,0,0]] },
+    { "input": [[-4,-2,-2,-2,0,1,2,2,2,3,3,4,4,6,6]], "expected": [[-4,-2,6],[-4,0,4],[-4,1,3],[-4,2,2],[-2,-2,4],[-2,0,2]] }
+  ]
+}
