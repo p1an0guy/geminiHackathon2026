@@ -3,8 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import { useMicVAD } from '@ricky0123/vad-react';
 import { useInterview } from '../context/InterviewContext';
+import { useAuth } from '../context/AuthContext';
 import { executeCode } from '../services/judge0';
 import { transcribeAudio, getInterviewerReply, playTTS, getFeedback } from '../services/gemini';
+import { saveSession } from '../services/supabase';
 import type { ExecutionResult } from '../types';
 
 const MONACO_LANGUAGE: Record<string, string> = {
@@ -50,6 +52,7 @@ function float32ToWav(samples: Float32Array): Blob {
 
 export default function InterviewScreen() {
   const { state, dispatch } = useInterview();
+  const { user } = useAuth();
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState('');
   const [results, setResults] = useState<ExecutionResult[]>([]);
@@ -58,10 +61,12 @@ export default function InterviewScreen() {
   const introPlayedRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const startTimeRef = useRef(Date.now());
 
   const navigate = useNavigate();
   const [submitPhase, setSubmitPhase] = useState<'idle' | 'executing' | 'scoring' | 'error'>('idle');
   const [submitError, setSubmitError] = useState('');
+  const [saveError, setSaveError] = useState('');
   const [pendingResults, setPendingResults] = useState<ExecutionResult[] | null>(null);
 
   const problem = state.problem!;
@@ -163,6 +168,22 @@ export default function InterviewScreen() {
         execResults
       );
       dispatch({ type: 'SET_FEEDBACK', feedback });
+      // Save session to Supabase (non-blocking)
+      if (user) {
+        saveSession({
+          user_id: user.id,
+          problem_id: problem.id,
+          language: stateRef.current.language,
+          interviewer_style: stateRef.current.interviewerStyle,
+          final_code: stateRef.current.code,
+          transcript: stateRef.current.turns,
+          execution_results: execResults,
+          feedback,
+          duration_seconds: Math.floor((Date.now() - startTimeRef.current) / 1000),
+        }).catch(() => {
+          setSaveError('Session could not be saved.');
+        });
+      }
       setSubmitPhase('idle');
       navigate('/feedback');
     } catch {
@@ -196,6 +217,11 @@ export default function InterviewScreen() {
         {state.isInterviewerThinking && <span>💭 Thinking...</span>}
         {state.isTTSPlaying && <span>🔊 Speaking...</span>}
       </div>
+      {saveError && (
+        <div style={{ background: '#fff3cd', padding: '0.5rem 1rem', color: '#856404' }}>
+          {saveError}
+        </div>
+      )}
 
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
         {/* Left pane: problem */}
