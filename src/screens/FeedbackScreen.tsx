@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useInterview } from '../context/InterviewContext';
 import { getChatReply } from '../services/gemini';
@@ -34,6 +34,11 @@ export default function FeedbackScreen() {
   const [chatMessages, setChatMessages] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatMessages, chatLoading]);
 
   const handleSend = async () => {
     const text = chatInput.trim();
@@ -134,6 +139,7 @@ export default function FeedbackScreen() {
             </div>
           ))}
           {chatLoading && <div style={{ color: '#888' }}>Thinking...</div>}
+          <div ref={chatEndRef} />
         </div>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
           <input
