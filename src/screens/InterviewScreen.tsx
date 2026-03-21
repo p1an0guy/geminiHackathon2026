@@ -66,7 +66,6 @@ export default function InterviewScreen() {
   const navigate = useNavigate();
   const [submitPhase, setSubmitPhase] = useState<'idle' | 'executing' | 'scoring' | 'error'>('idle');
   const [submitError, setSubmitError] = useState('');
-  const [saveError, setSaveError] = useState('');
   const [pendingResults, setPendingResults] = useState<ExecutionResult[] | null>(null);
 
   const problem = state.problem!;
@@ -169,23 +168,26 @@ export default function InterviewScreen() {
       );
       dispatch({ type: 'SET_FEEDBACK', feedback });
       // Save session to Supabase (non-blocking)
+      let sessionSaveFailed = false;
       if (user) {
-        saveSession({
-          user_id: user.id,
-          problem_id: problem.id,
-          language: stateRef.current.language,
-          interviewer_style: stateRef.current.interviewerStyle,
-          final_code: stateRef.current.code,
-          transcript: stateRef.current.turns,
-          execution_results: execResults,
-          feedback,
-          duration_seconds: Math.floor((Date.now() - startTimeRef.current) / 1000),
-        }).catch(() => {
-          setSaveError('Session could not be saved.');
-        });
+        try {
+          await saveSession({
+            user_id: user.id,
+            problem_id: problem.id,
+            language: stateRef.current.language,
+            interviewer_style: stateRef.current.interviewerStyle,
+            final_code: stateRef.current.code,
+            transcript: stateRef.current.turns,
+            execution_results: execResults,
+            feedback,
+            duration_seconds: Math.floor((Date.now() - startTimeRef.current) / 1000),
+          });
+        } catch {
+          sessionSaveFailed = true;
+        }
       }
       setSubmitPhase('idle');
-      navigate('/feedback');
+      navigate('/feedback', { state: { saveError: sessionSaveFailed ? 'Session could not be saved.' : null } });
     } catch {
       setSubmitPhase('error');
       setSubmitError('Feedback generation failed.');
@@ -195,6 +197,7 @@ export default function InterviewScreen() {
   const handleSubmit = async () => {
     setSubmitPhase('executing');
     setSubmitError('');
+    setPendingResults(null); // clear stale results before new attempt
     let execResults: ExecutionResult[];
     try {
       execResults = await executeCode(state.code, state.language, problem.id, 'submit');
@@ -217,11 +220,6 @@ export default function InterviewScreen() {
         {state.isInterviewerThinking && <span>💭 Thinking...</span>}
         {state.isTTSPlaying && <span>🔊 Speaking...</span>}
       </div>
-      {saveError && (
-        <div style={{ background: '#fff3cd', padding: '0.5rem 1rem', color: '#856404' }}>
-          {saveError}
-        </div>
-      )}
 
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
         {/* Left pane: problem */}

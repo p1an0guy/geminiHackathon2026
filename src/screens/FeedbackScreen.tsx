@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useInterview } from '../context/InterviewContext';
 import { getChatReply } from '../services/gemini';
 import type { TechnicalFeedback } from '../types';
@@ -28,6 +28,8 @@ function ScoreBar({ score }: { score: number }) {
 export default function FeedbackScreen() {
   const { state, dispatch } = useInterview();
   const navigate = useNavigate();
+  const location = useLocation();
+  const saveError = (location.state as { saveError?: string } | null)?.saveError ?? null;
   const feedback = state.feedback!;
   const problem = state.problem!;
 
@@ -64,6 +66,11 @@ export default function FeedbackScreen() {
 
   return (
     <div style={{ maxWidth: 800, margin: '0 auto', padding: '2rem' }}>
+      {saveError && (
+        <div style={{ background: '#fff3cd', padding: '0.5rem 1rem', color: '#856404', marginBottom: '1rem', borderRadius: 4 }}>
+          {saveError}
+        </div>
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h1>Interview Feedback</h1>
         <button onClick={handleNewInterview}>New Interview</button>
