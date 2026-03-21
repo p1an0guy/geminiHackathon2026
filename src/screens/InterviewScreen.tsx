@@ -200,27 +200,24 @@ export default function InterviewScreen() {
         execResults
       );
       dispatch({ type: 'SET_FEEDBACK', feedback });
-      // Save session to Supabase (non-blocking)
-      let sessionSaveFailed = false;
+      // Save session to Supabase (fire-and-forget, truly non-blocking)
       if (user) {
-        try {
-          await saveSession({
-            user_id: user.id,
-            problem_id: problem.id,
-            language: stateRef.current.language,
-            interviewer_style: stateRef.current.interviewerStyle,
-            final_code: stateRef.current.code,
-            transcript: stateRef.current.turns,
-            execution_results: execResults,
-            feedback,
-            duration_seconds: Math.floor((Date.now() - startTimeRef.current) / 1000),
-          });
-        } catch {
-          sessionSaveFailed = true;
-        }
+        saveSession({
+          user_id: user.id,
+          problem_id: problem.id,
+          language: stateRef.current.language,
+          interviewer_style: stateRef.current.interviewerStyle,
+          final_code: stateRef.current.code,
+          transcript: stateRef.current.turns,
+          execution_results: execResults,
+          feedback,
+          duration_seconds: Math.floor((Date.now() - startTimeRef.current) / 1000),
+        }).catch(() => {
+          // Session save failure is non-blocking; user already sees feedback
+        });
       }
       setSubmitPhase('idle');
-      navigate('/feedback', { state: { saveError: sessionSaveFailed ? 'Session could not be saved.' : null } });
+      navigate('/feedback');
     } catch {
       setSubmitPhase('error');
       setSubmitError('Feedback generation failed.');
