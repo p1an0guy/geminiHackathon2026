@@ -12,7 +12,7 @@ Build a web app that simulates a real technical coding interview — the user so
 - Problem bank: 10-problem seed (arrays, strings, numbers only — no pointer structures)
 - Setup screen: difficulty, topic, language, interviewer style
 - Monaco Editor + Judge0 code execution (function-only harness model)
-- Voice pipeline: VAD → Groq STT → Gemini interviewer → Gemini TTS
+- Voice pipeline: VAD → Gemini STT → Gemini interviewer → Gemini TTS
 - Feedback screen: 6-category scoring via Gemini
 - Post-interview coaching chat via Gemini
 - Session persistence to Supabase
@@ -32,7 +32,7 @@ See `V2.md` for deferred features.
 | Code editor | `@monaco-editor/react` |
 | Code execution | Judge0 (RapidAPI free tier) |
 | Auth + DB | Supabase |
-| STT | Groq `whisper-large-v3-turbo` |
+| STT | Gemini 2.0 Flash (multimodal audio) |
 | TTS + Interviewer + Feedback + Chat | Gemini 2.0 Flash / 2.5 Flash TTS |
 | VAD | `@ricky0123/vad-react` |
 
@@ -49,7 +49,7 @@ See `V2.md` for deferred features.
 
 **Server-side only (Vercel functions, never bundled by Vite):**
 - `data/hidden-tests.json` — hidden test cases keyed by `problem_id`, imported only by `api/execute.js`
-- Groq STT (`/api/stt`)
+- Gemini STT (`/api/stt`)
 - Gemini interviewer reasoning (`/api/interviewer`)
 - Gemini TTS (`/api/tts`)
 - Gemini feedback scoring (`/api/feedback`)
@@ -122,7 +122,7 @@ data/                         ← server-only, never touched by Vite
   hidden-tests.json           ← { [problem_id]: TestCase[] }
 
 api/                          ← Vercel serverless functions
-  stt.js                      ← Groq Whisper transcription
+  stt.js                      ← Gemini STT transcription
   interviewer.js              ← Gemini interviewer reasoning
   tts.js                      ← Gemini TTS audio stream
   feedback.js                 ← Gemini structured feedback scoring
@@ -300,7 +300,7 @@ feedback_ready (FeedbackScreen)
 ```
 Request:  multipart/form-data { audio: Blob (webm/wav) }
 Response: { transcript: string }
-Errors:   400 missing audio | 502 Groq error
+Errors:   400 missing audio | 502 Gemini error
 ```
 
 ### `POST /api/interviewer`
@@ -516,7 +516,7 @@ Missing context (no problem loaded) on `/pre-interview`, `/interview`, or `/feed
 
 ### Task 5: Voice pipeline
 - **Objective:** Full VAD → STT → interviewer → TTS loop
-- **Implementation:** `PreInterviewScreen` requests mic permission with error state; `@ricky0123/vad-react` in InterviewScreen; `api/stt.js` (Groq Whisper); `api/interviewer.js` (Gemini, prompt varies by `interviewerStyle`); `api/tts.js` (Gemini TTS stream); VAD disabled during TTS playback; voice bar UI
+- **Implementation:** `PreInterviewScreen` requests mic permission with error state; `@ricky0123/vad-react` in InterviewScreen; `api/stt.js` (Gemini 2.0 Flash multimodal); `api/interviewer.js` (Gemini, prompt varies by `interviewerStyle`); `api/tts.js` (Gemini TTS stream); VAD disabled during TTS playback; voice bar UI
 - **Demo:** Interviewer reads problem aloud on session start; user speaks, interviewer responds contextually
 
 ### Task 6: Submit + feedback
