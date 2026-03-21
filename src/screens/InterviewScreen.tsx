@@ -267,7 +267,7 @@ export default function InterviewScreen() {
         <div style={{ width: '40%', overflowY: 'auto', padding: '1rem', borderRight: '1px solid #ccc' }}>
           <h2>{problem.title}</h2>
           <p><strong>{problem.difficulty}</strong> · {problem.topic}</p>
-          <div dangerouslySetInnerHTML={{ __html: problem.description.replace(/\n/g, '<br/>') }} />
+          <div>{problem.description.split('\n').map((line, i) => <p key={i} style={{ margin: '0.25rem 0' }}>{line}</p>)}</div>
           {problem.examples.map((ex, i) => (
             <div key={i}>
               <strong>Example {i + 1}:</strong>

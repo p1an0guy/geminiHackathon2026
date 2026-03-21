@@ -23,7 +23,7 @@ export default function PreInterviewScreen() {
     <div>
       <h1>{problem.title}</h1>
       <p><strong>Difficulty:</strong> {problem.difficulty} | <strong>Topic:</strong> {problem.topic}</p>
-      <div dangerouslySetInnerHTML={{ __html: problem.description.replace(/\n/g, '<br/>') }} />
+      <div>{problem.description.split('\n').map((line, i) => <p key={i} style={{ margin: '0.25rem 0' }}>{line}</p>)}</div>
       {problem.examples.map((ex, i) => (
         <div key={i}>
           <strong>Example {i + 1}:</strong>
