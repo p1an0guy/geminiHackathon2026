@@ -108,8 +108,13 @@ function generateJavaHarness(userCode, functionName, testCases, outputComparator
     let expectedStr, compareExpr;
     if (Array.isArray(expected)) {
       if (expected.length > 0 && Array.isArray(expected[0])) {
-        expectedStr = `// complex 2D expected`;
-        compareExpr = `true`;
+        // Serialize expected as a sorted canonical string for comparison
+        const canonical = expected
+          .map(row => [...row].sort((a, b) => a - b).join(','))
+          .sort()
+          .join(';');
+        expectedStr = `"${canonical}"`;
+        compareExpr = `canonicalize2D(result${i}).equals(${expectedStr})`;
       } else {
         expectedStr = `new int[]{${expected.join(',')}}`;
         compareExpr = outputComparator === 'sorted'
@@ -147,6 +152,22 @@ class Main {
         int[] sa = a.clone(); int[] sb = b.clone();
         Arrays.sort(sa); Arrays.sort(sb);
         return Arrays.equals(sa, sb);
+    }
+
+    static String canonicalize2D(List<List<Integer>> lists) {
+        List<String> rows = new ArrayList<>();
+        for (List<Integer> row : lists) {
+            List<Integer> sorted = new ArrayList<>(row);
+            Collections.sort(sorted);
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < sorted.size(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append(sorted.get(i));
+            }
+            rows.add(sb.toString());
+        }
+        Collections.sort(rows);
+        return String.join(";", rows);
     }
 
     public static void main(String[] args) {
