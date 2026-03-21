@@ -193,7 +193,8 @@ async function pollResults(tokens, apiKey) {
     if (!res.ok) throw new Error(`Judge0 poll failed: ${res.status}`);
     const data = await res.json();
     const submissions = data.submissions;
-    const allDone = submissions.every(s => s.status.id >= 3);
+    if (!Array.isArray(submissions)) throw new Error('Unexpected Judge0 response format');
+    const allDone = submissions.every(s => s.status?.id >= 3);
     if (allDone) return submissions;
   }
   throw new Error('Judge0 timeout');
