@@ -50,6 +50,18 @@ function float32ToWav(samples: Float32Array): Blob {
   return new Blob([buffer], { type: 'audio/wav' });
 }
 
+// VAD is isolated in a keyed child so remounting it forces a full reset
+// when vadEnabled flips. This is the closest approximation to pause/resume
+// available in @ricky0123/vad-react v0.0.22.
+interface VadListenerProps {
+  onSpeechStart: () => void;
+  onSpeechEnd: (audio: Float32Array) => void;
+}
+function VadListener({ onSpeechStart, onSpeechEnd }: VadListenerProps) {
+  useMicVAD({ startOnLoad: true, onSpeechStart, onSpeechEnd });
+  return null;
+}
+
 export default function InterviewScreen() {
   const { state, dispatch } = useInterview();
   const { user } = useAuth();
@@ -57,11 +69,16 @@ export default function InterviewScreen() {
   const [runError, setRunError] = useState('');
   const [results, setResults] = useState<ExecutionResult[]>([]);
   const [voiceStatus, setVoiceStatus] = useState<string>('Initializing...');
-  const isTTSPlayingRef = useRef(false);
+  // vadEnabled drives the key on VadListener — flipping it remounts the hook
+  const [vadEnabled, setVadEnabled] = useState(false);
   const introPlayedRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
   const startTimeRef = useRef(Date.now());
+  // Turn token: incremented whenever a new TTS/processing turn begins.
+  // Async callbacks capture the token at dispatch time and discard themselves
+  // if the token has changed by the time they resolve.
+  const turnTokenRef = useRef(0);
 
   const navigate = useNavigate();
   const [submitPhase, setSubmitPhase] = useState<'idle' | 'executing' | 'scoring' | 'error'>('idle');
@@ -74,72 +91,88 @@ export default function InterviewScreen() {
     if (introPlayedRef.current) return;
     introPlayedRef.current = true;
     const intro = `Welcome. Today you'll be solving ${problem.title}. ${problem.description.slice(0, 200)}. Let's begin. Walk me through your approach.`;
-    isTTSPlayingRef.current = true;
+    turnTokenRef.current += 1;
     dispatch({ type: 'SET_TTS_PLAYING', value: true });
+    setVadEnabled(false);
     setVoiceStatus('Interviewer speaking...');
     playTTS(intro, state.interviewerStyle)
       .catch(() => {})
       .finally(() => {
-        isTTSPlayingRef.current = false;
         dispatch({ type: 'SET_TTS_PLAYING', value: false });
-        setVoiceStatus('Listening...');
         dispatch({ type: 'ADD_TURN', turn: { role: 'interviewer', text: intro, timestamp: Date.now() } });
+        setVoiceStatus('Listening...');
+        setVadEnabled(true);
       });
   }, [problem, state.interviewerStyle, dispatch]);
 
-  useMicVAD({
-    startOnLoad: true,
-    onSpeechEnd: async (audio: Float32Array) => {
-      const s = stateRef.current;
-      if (isTTSPlayingRef.current || s.isTranscribing || s.isInterviewerThinking) return;
+  const handleSpeechStart = () => {
+    const s = stateRef.current;
+    if (s.isTTSPlaying || s.isTranscribing || s.isInterviewerThinking) return;
+    dispatch({ type: 'SET_RECORDING', value: true });
+  };
 
-      dispatch({ type: 'SET_TRANSCRIBING', value: true });
-      setVoiceStatus('Transcribing...');
+  const handleSpeechEnd = async (audio: Float32Array) => {
+    const s = stateRef.current;
+    if (s.isTTSPlaying || s.isTranscribing || s.isInterviewerThinking) return;
 
-      try {
-        const wavBlob = float32ToWav(audio);
-        const transcript = await transcribeAudio(wavBlob);
-        if (!transcript.trim()) {
-          dispatch({ type: 'SET_TRANSCRIBING', value: false });
-          setVoiceStatus('Listening...');
-          return;
-        }
+    // Capture token at the start of this turn
+    const myToken = turnTokenRef.current;
 
-        const userTurn = { role: 'user' as const, text: transcript, timestamp: Date.now() };
-        dispatch({ type: 'ADD_TURN', turn: userTurn });
+    dispatch({ type: 'SET_RECORDING', value: false });
+    dispatch({ type: 'SET_TRANSCRIBING', value: true });
+    setVadEnabled(false);
+    setVoiceStatus('Transcribing...');
+
+    try {
+      const wavBlob = float32ToWav(audio);
+      const transcript = await transcribeAudio(wavBlob);
+
+      if (turnTokenRef.current !== myToken) return; // stale — a new turn started
+
+      if (!transcript.trim()) {
         dispatch({ type: 'SET_TRANSCRIBING', value: false });
-        dispatch({ type: 'SET_INTERVIEWER_THINKING', value: true });
-        setVoiceStatus('Interviewer thinking...');
-
-        const allTurns = [...stateRef.current.turns, userTurn];
-        const reply = await getInterviewerReply(
-          problem.title,
-          problem.description,
-          stateRef.current.language,
-          stateRef.current.interviewerStyle,
-          allTurns,
-          stateRef.current.code
-        );
-
-        dispatch({ type: 'ADD_TURN', turn: { role: 'interviewer', text: reply, timestamp: Date.now() } });
-        dispatch({ type: 'SET_INTERVIEWER_THINKING', value: false });
-
-        isTTSPlayingRef.current = true;
-        dispatch({ type: 'SET_TTS_PLAYING', value: true });
-        setVoiceStatus('Interviewer speaking...');
-
-        await playTTS(reply, stateRef.current.interviewerStyle).catch(() => {});
-      } catch {
-        dispatch({ type: 'SET_TRANSCRIBING', value: false });
-        dispatch({ type: 'SET_INTERVIEWER_THINKING', value: false });
-        setVoiceStatus('Error. Listening...');
-      } finally {
-        isTTSPlayingRef.current = false;
-        dispatch({ type: 'SET_TTS_PLAYING', value: false });
         setVoiceStatus('Listening...');
+        setVadEnabled(true);
+        return;
       }
-    },
-  });
+
+      const userTurn = { role: 'user' as const, text: transcript, timestamp: Date.now() };
+      dispatch({ type: 'ADD_TURN', turn: userTurn });
+      dispatch({ type: 'SET_TRANSCRIBING', value: false });
+      dispatch({ type: 'SET_INTERVIEWER_THINKING', value: true });
+      setVoiceStatus('Interviewer thinking...');
+
+      const allTurns = [...stateRef.current.turns, userTurn];
+      const reply = await getInterviewerReply(
+        problem.title,
+        problem.description,
+        stateRef.current.language,
+        stateRef.current.interviewerStyle,
+        allTurns,
+        stateRef.current.code
+      );
+
+      if (turnTokenRef.current !== myToken) return;
+
+      dispatch({ type: 'ADD_TURN', turn: { role: 'interviewer', text: reply, timestamp: Date.now() } });
+      dispatch({ type: 'SET_INTERVIEWER_THINKING', value: false });
+
+      turnTokenRef.current += 1;
+      dispatch({ type: 'SET_TTS_PLAYING', value: true });
+      setVoiceStatus('Interviewer speaking...');
+
+      await playTTS(reply, stateRef.current.interviewerStyle).catch(() => {});
+    } catch {
+      dispatch({ type: 'SET_RECORDING', value: false });
+      dispatch({ type: 'SET_TRANSCRIBING', value: false });
+      dispatch({ type: 'SET_INTERVIEWER_THINKING', value: false });
+      setVoiceStatus('Error. Listening...');
+    } finally {
+      dispatch({ type: 'SET_TTS_PLAYING', value: false });
+      setVoiceStatus('Listening...');
+      setVadEnabled(true);
+    }
+  };
 
   const handleRun = async () => {
     setRunning(true);
@@ -213,9 +246,17 @@ export default function InterviewScreen() {
 
   return (
     <div style={{ display: 'flex', height: '100vh', flexDirection: 'column' }}>
+      {vadEnabled && (
+        <VadListener
+          key={vadEnabled ? 'on' : 'off'}
+          onSpeechStart={handleSpeechStart}
+          onSpeechEnd={handleSpeechEnd}
+        />
+      )}
       {/* Voice bar */}
       <div style={{ padding: '0.5rem 1rem', background: '#1a1a2e', color: '#fff', display: 'flex', alignItems: 'center', gap: '1rem' }}>
         <span>{voiceStatus}</span>
+        {state.isRecording && <span>🎤 Recording...</span>}
         {state.isTranscribing && <span>🎤 Transcribing...</span>}
         {state.isInterviewerThinking && <span>💭 Thinking...</span>}
         {state.isTTSPlaying && <span>🔊 Speaking...</span>}
