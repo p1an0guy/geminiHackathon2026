@@ -11,14 +11,23 @@ const LANGUAGE_IDS = {
   cpp: 54,
 };
 
+let _problemsCache = null;
+let _hiddenTestsCache = null;
+
 function loadProblems() {
-  const p = join(__dirname, '..', 'src', 'data', 'problems.json');
-  return JSON.parse(readFileSync(p, 'utf8'));
+  if (!_problemsCache) {
+    const p = join(__dirname, '..', 'src', 'data', 'problems.json');
+    _problemsCache = JSON.parse(readFileSync(p, 'utf8'));
+  }
+  return _problemsCache;
 }
 
 function loadHiddenTests() {
-  const p = join(__dirname, '..', 'data', 'hidden-tests.json');
-  return JSON.parse(readFileSync(p, 'utf8'));
+  if (!_hiddenTestsCache) {
+    const p = join(__dirname, '..', 'data', 'hidden-tests.json');
+    _hiddenTestsCache = JSON.parse(readFileSync(p, 'utf8'));
+  }
+  return _hiddenTestsCache;
 }
 
 function generateHarness(language, userCode, functionName, inputParams, outputComparator, testCases) {
