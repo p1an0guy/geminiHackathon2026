@@ -89,6 +89,19 @@
 | `297e9cd` | Chat relevance gating: heuristic prefilter, Gemini fallback for ambiguous messages |
 | `a31ebec` | VAD arm/disarm via keyed `VadListener`, turn token for stale-callback rejection, truthful `isRecording` |
 
+## Code review hardening pass
+
+| Commit | Fix |
+|---|---|
+| `da66f03` | Remove Java/C++ from language selector (deferred to V2) |
+| `0325c2d` | Replace `dangerouslySetInnerHTML` with safe text rendering |
+| `00ae705` | Chat off-topic detection: substring match instead of exact string equality |
+| `380369d` | Validate Judge0 poll response structure (Array.isArray + optional chaining) |
+| `09e94b2` | Cache problem data at module level in `api/execute.js` |
+| `a29e3cf` | Session save is fire-and-forget (truly non-blocking navigation) |
+| `f5fdd44` | Auto-scroll coaching chat in FeedbackScreen |
+| `0fb3ab9` | Production-grade UI design overhaul (global CSS, dark theme, animations) |
+
 ---
 
 ## To run
@@ -103,5 +116,5 @@
 4. Deploy to Vercel — `api/` functions are auto-detected
 
 ## Open items
-- C++ harness is a stub (always prints PASS); deferred to v2
+- Java and C++ harnesses deferred to V2 (languages hidden from UI)
 - No git remote configured yet (`git remote add origin <url>`)
