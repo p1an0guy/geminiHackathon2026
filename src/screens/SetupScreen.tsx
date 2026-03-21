@@ -25,8 +25,6 @@ const TOPICS: { value: Topic | ''; label: string }[] = [
 const LANGUAGES: { value: SupportedLanguage; label: string }[] = [
   { value: 'python', label: 'Python' },
   { value: 'javascript', label: 'JavaScript' },
-  { value: 'java', label: 'Java' },
-  { value: 'cpp', label: 'C++' },
 ];
 
 const STYLES: { value: InterviewerStyle; label: string }[] = [
