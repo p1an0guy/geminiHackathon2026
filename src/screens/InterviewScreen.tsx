@@ -50,9 +50,6 @@ function float32ToWav(samples: Float32Array): Blob {
   return new Blob([buffer], { type: 'audio/wav' });
 }
 
-// VAD is isolated in a keyed child so remounting it forces a full reset
-// when vadEnabled flips. This is the closest approximation to pause/resume
-// available in @ricky0123/vad-react v0.0.22.
 interface VadListenerProps {
   onSpeechStart: () => void;
   onSpeechEnd: (audio: Float32Array) => void;
@@ -62,6 +59,14 @@ function VadListener({ onSpeechStart, onSpeechEnd }: VadListenerProps) {
   return null;
 }
 
+function getVoiceDotClass(voiceStatus: string): string {
+  if (voiceStatus.includes('Listening')) return 'voice-dot-listening';
+  if (voiceStatus.includes('Recording')) return 'voice-dot-recording';
+  if (voiceStatus.includes('Transcribing') || voiceStatus.includes('thinking')) return 'voice-dot-processing';
+  if (voiceStatus.includes('speaking')) return 'voice-dot-speaking';
+  return 'voice-dot-idle';
+}
+
 export default function InterviewScreen() {
   const { state, dispatch } = useInterview();
   const { user } = useAuth();
@@ -69,15 +74,11 @@ export default function InterviewScreen() {
   const [runError, setRunError] = useState('');
   const [results, setResults] = useState<ExecutionResult[]>([]);
   const [voiceStatus, setVoiceStatus] = useState<string>('Initializing...');
-  // vadEnabled drives the key on VadListener — flipping it remounts the hook
   const [vadEnabled, setVadEnabled] = useState(false);
   const introPlayedRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
   const startTimeRef = useRef(Date.now());
-  // Turn token: incremented whenever a new TTS/processing turn begins.
-  // Async callbacks capture the token at dispatch time and discard themselves
-  // if the token has changed by the time they resolve.
   const turnTokenRef = useRef(0);
 
   const navigate = useNavigate();
@@ -115,7 +116,6 @@ export default function InterviewScreen() {
     const s = stateRef.current;
     if (s.isTTSPlaying || s.isTranscribing || s.isInterviewerThinking) return;
 
-    // Capture token at the start of this turn
     const myToken = turnTokenRef.current;
 
     dispatch({ type: 'SET_RECORDING', value: false });
@@ -127,7 +127,7 @@ export default function InterviewScreen() {
       const wavBlob = float32ToWav(audio);
       const transcript = await transcribeAudio(wavBlob);
 
-      if (turnTokenRef.current !== myToken) return; // stale — a new turn started
+      if (turnTokenRef.current !== myToken) return;
 
       if (!transcript.trim()) {
         dispatch({ type: 'SET_TRANSCRIBING', value: false });
@@ -200,7 +200,6 @@ export default function InterviewScreen() {
         execResults
       );
       dispatch({ type: 'SET_FEEDBACK', feedback });
-      // Save session to Supabase (fire-and-forget, truly non-blocking)
       if (user) {
         saveSession({
           user_id: user.id,
@@ -212,9 +211,7 @@ export default function InterviewScreen() {
           execution_results: execResults,
           feedback,
           duration_seconds: Math.floor((Date.now() - startTimeRef.current) / 1000),
-        }).catch(() => {
-          // Session save failure is non-blocking; user already sees feedback
-        });
+        }).catch(() => {});
       }
       setSubmitPhase('idle');
       navigate('/feedback');
@@ -227,7 +224,7 @@ export default function InterviewScreen() {
   const handleSubmit = async () => {
     setSubmitPhase('executing');
     setSubmitError('');
-    setPendingResults(null); // clear stale results before new attempt
+    setPendingResults(null);
     let execResults: ExecutionResult[];
     try {
       execResults = await executeCode(state.code, state.language, problem.id, 'submit');
@@ -241,8 +238,10 @@ export default function InterviewScreen() {
     await scoreFeedback(execResults);
   };
 
+  const diffClass = problem.difficulty === 'easy' ? 'badge-easy' : problem.difficulty === 'medium' ? 'badge-medium' : 'badge-hard';
+
   return (
-    <div style={{ display: 'flex', height: '100vh', flexDirection: 'column' }}>
+    <div className="screen" style={{ background: 'var(--bg-root)' }}>
       {vadEnabled && (
         <VadListener
           key={vadEnabled ? 'on' : 'off'}
@@ -250,83 +249,137 @@ export default function InterviewScreen() {
           onSpeechEnd={handleSpeechEnd}
         />
       )}
+
       {/* Voice bar */}
-      <div style={{ padding: '0.5rem 1rem', background: '#1a1a2e', color: '#fff', display: 'flex', alignItems: 'center', gap: '1rem' }}>
+      <div className="voice-bar">
+        <div className={`voice-dot ${getVoiceDotClass(voiceStatus)}`} />
         <span>{voiceStatus}</span>
-        {state.isRecording && <span>🎤 Recording...</span>}
-        {state.isTranscribing && <span>🎤 Transcribing...</span>}
-        {state.isInterviewerThinking && <span>💭 Thinking...</span>}
-        {state.isTTSPlaying && <span>🔊 Speaking...</span>}
       </div>
 
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-        {/* Left pane: problem */}
-        <div style={{ width: '40%', overflowY: 'auto', padding: '1rem', borderRight: '1px solid #ccc' }}>
-          <h2>{problem.title}</h2>
-          <p><strong>{problem.difficulty}</strong> · {problem.topic}</p>
-          <div>{problem.description.split('\n').map((line, i) => <p key={i} style={{ margin: '0.25rem 0' }}>{line}</p>)}</div>
+        {/* Left pane: problem + transcript */}
+        <div style={{
+          width: '38%',
+          overflowY: 'auto',
+          padding: '1.25rem',
+          borderRight: '1px solid var(--border)',
+          background: 'var(--bg-surface)',
+        }}>
+          <h2 style={{ marginBottom: '0.5rem' }}>{problem.title}</h2>
+          <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '1rem' }}>
+            <span className={`badge ${diffClass}`}>{problem.difficulty}</span>
+            <span className="badge badge-topic">{problem.topic}</span>
+          </div>
+
+          <div style={{ marginBottom: '1rem' }}>
+            {problem.description.split('\n').map((line, i) => <p key={i} style={{ margin: '0.2rem 0', fontSize: '0.88rem' }}>{line}</p>)}
+          </div>
+
           {problem.examples.map((ex, i) => (
-            <div key={i}>
-              <strong>Example {i + 1}:</strong>
+            <div key={i} style={{ marginBottom: '0.75rem' }}>
+              <h4 style={{ marginBottom: '0.3rem' }}>Example {i + 1}</h4>
               <pre>Input: {ex.input}{'\n'}Output: {ex.output}{ex.explanation ? `\nExplanation: ${ex.explanation}` : ''}</pre>
             </div>
           ))}
-          <div>
-            <strong>Constraints:</strong>
-            <ul>{problem.constraints.map((c, i) => <li key={i}>{c}</li>)}</ul>
+
+          <div style={{ marginBottom: '0.75rem' }}>
+            <h4 style={{ marginBottom: '0.3rem' }}>Constraints</h4>
+            <ul style={{ paddingLeft: '1.25rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+              {problem.constraints.map((c, i) => <li key={i} style={{ marginBottom: '0.15rem' }}>{c}</li>)}
+            </ul>
           </div>
+
           {state.turns.length > 0 && (
-            <div style={{ marginTop: '1rem', borderTop: '1px solid #ccc', paddingTop: '0.5rem' }}>
-              <strong>Transcript</strong>
+            <>
+              <div className="divider" />
+              <h4 style={{ marginBottom: '0.5rem' }}>Transcript</h4>
               {state.turns.map((t, i) => (
-                <div key={i} style={{ marginTop: '0.5rem' }}>
-                  <strong>{t.role === 'interviewer' ? 'Interviewer' : 'You'}:</strong> {t.text}
+                <div key={i} style={{ marginBottom: '0.6rem' }}>
+                  <span style={{
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    color: t.role === 'interviewer' ? 'var(--accent)' : 'var(--text-secondary)',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.04em',
+                  }}>
+                    {t.role === 'interviewer' ? 'Interviewer' : 'You'}
+                  </span>
+                  <p style={{ fontSize: '0.85rem', marginTop: '0.15rem' }}>{t.text}</p>
                 </div>
               ))}
-            </div>
+            </>
           )}
         </div>
 
-        {/* Right pane: editor + run */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-          <div style={{ padding: '0.5rem', borderBottom: '1px solid #ccc', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-            <button onClick={handleRun} disabled={running}>
+        {/* Right pane: editor + controls + results */}
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: 'var(--bg-root)' }}>
+          {/* Toolbar */}
+          <div style={{
+            padding: '0.5rem 1rem',
+            borderBottom: '1px solid var(--border)',
+            display: 'flex',
+            gap: '0.5rem',
+            alignItems: 'center',
+            background: 'var(--bg-surface)',
+          }}>
+            <button className="btn-secondary" onClick={handleRun} disabled={running} style={{ padding: '0.4rem 1rem' }}>
               {running ? 'Running...' : 'Run'}
             </button>
             <button
+              className="btn-primary"
               onClick={handleSubmit}
               disabled={submitPhase === 'executing' || submitPhase === 'scoring' || running}
+              style={{ padding: '0.4rem 1rem' }}
             >
               {submitPhase === 'executing' ? 'Running tests...' : submitPhase === 'scoring' ? 'Scoring...' : 'Submit'}
             </button>
             {submitPhase === 'error' && (
-              <span style={{ color: 'red', marginLeft: '0.5rem' }}>
+              <span style={{ color: 'var(--error)', fontFamily: 'var(--font-mono)', fontSize: '0.8rem', marginLeft: '0.5rem' }}>
                 {submitError}
                 {pendingResults && (
-                  <button onClick={() => scoreFeedback(pendingResults)} style={{ marginLeft: '0.5rem' }}>
+                  <button className="btn-danger" onClick={() => scoreFeedback(pendingResults)} style={{ marginLeft: '0.5rem', padding: '0.3rem 0.8rem', fontSize: '0.75rem' }}>
                     Retry Feedback
                   </button>
                 )}
               </span>
             )}
-            <span>{state.language}</span>
+            <span style={{ marginLeft: 'auto', fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              {state.language}
+            </span>
           </div>
+
+          {/* Editor */}
           <div style={{ flex: 1 }}>
             <Editor
               height="100%"
               language={MONACO_LANGUAGE[state.language]}
               value={state.code}
               onChange={val => dispatch({ type: 'SET_CODE', code: val ?? '' })}
-              options={{ minimap: { enabled: false }, fontSize: 14 }}
+              theme="vs-dark"
+              options={{ minimap: { enabled: false }, fontSize: 14, fontFamily: 'JetBrains Mono, monospace', padding: { top: 12 } }}
             />
           </div>
-          <div style={{ height: '200px', overflowY: 'auto', padding: '0.5rem', borderTop: '1px solid #ccc' }}>
-            {runError && <p style={{ color: 'red' }}>{runError}</p>}
+
+          {/* Results panel */}
+          <div style={{
+            height: '180px',
+            overflowY: 'auto',
+            padding: '0.75rem 1rem',
+            borderTop: '1px solid var(--border)',
+            background: 'var(--bg-surface)',
+            fontFamily: 'var(--font-mono)',
+            fontSize: '0.8rem',
+          }}>
+            {!runError && results.length === 0 && (
+              <span style={{ color: 'var(--text-muted)' }}>Run your code to see test results</span>
+            )}
+            {runError && <p style={{ color: 'var(--error)' }}>{runError}</p>}
             {results.map((r, i) => (
-              <div key={i} style={{ color: r.passed ? 'green' : 'red' }}>
+              <div key={i} style={{ marginBottom: '0.4rem', color: r.passed ? 'var(--success)' : 'var(--error)' }}>
                 Test {i + 1}: {r.passed ? 'PASS' : r.status === 'compile_error' ? 'Compile Error' : r.status === 'runtime_error' ? 'Runtime Error' : 'FAIL'}
-                {r.stderr && <pre style={{ fontSize: '0.8em' }}>{r.stderr}</pre>}
-                {!r.passed && r.stdout && r.status === 'fail' && <pre style={{ fontSize: '0.8em' }}>{r.stdout}</pre>}
+                {r.stderr && <pre style={{ fontSize: '0.75rem', marginTop: '0.2rem' }}>{r.stderr}</pre>}
+                {!r.passed && r.stdout && r.status === 'fail' && <pre style={{ fontSize: '0.75rem', marginTop: '0.2rem' }}>{r.stdout}</pre>}
               </div>
             ))}
           </div>

@@ -13,7 +13,7 @@ export default function ProtectedRoute({ children, requireAuth, requireProblem, 
   const { user, loading } = useAuth();
   const { state } = useInterview();
 
-  if (loading) return <div>Loading...</div>;
+  if (loading) return <div className="loading-screen">Loading...</div>;
 
   if (requireAuth && !user) return <Navigate to="/" replace />;
 
