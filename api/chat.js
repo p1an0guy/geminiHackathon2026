@@ -1,5 +1,30 @@
 import { GoogleGenAI } from '@google/genai';
 
+const IN_SCOPE = [
+  // problem/solution
+  /\b(problem|solution|solve|algorithm|approach|implement|code|function|method|class|variable|loop|recursion|iteration)\b/i,
+  // data structures & complexity
+  /\b(array|string|hash|map|set|stack|queue|tree|graph|heap|pointer|index|node|edge|vertex|matrix)\b/i,
+  /\b(time|space|complexity|big.?o|o\(|runtime|memory|efficient|optimal)\b/i,
+  // interview/performance
+  /\b(interview|performance|score|feedback|improve|better|mistake|wrong|correct|pass|fail|test|case)\b/i,
+  // transcript/feedback categories
+  /\b(communication|correctness|quality|approach|transcript|what.went.well|needs.improvement|summary)\b/i,
+];
+
+const OUT_OF_SCOPE = [
+  /\b(weather|recipe|cook|food|sport|movie|music|celebrity|politics|news|stock|crypto|relationship|health|medical|legal)\b/i,
+];
+
+const BLOCKED_REPLY = "I can only help with questions about your interview session and coding performance.";
+
+function classify(text) {
+  const lower = text.toLowerCase();
+  if (OUT_OF_SCOPE.some(r => r.test(lower))) return 'block';
+  if (IN_SCOPE.some(r => r.test(lower))) return 'allow';
+  return 'ambiguous';
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).end();
 
@@ -10,6 +35,13 @@ export default async function handler(req, res) {
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return res.status(500).json({ error: 'Gemini API key not configured' });
+
+  const lastUserMessage = [...messages].reverse().find(m => m.role === 'user')?.content ?? '';
+  const verdict = classify(lastUserMessage);
+
+  if (verdict === 'block') {
+    return res.status(200).json({ reply: BLOCKED_REPLY, blocked: true });
+  }
 
   const { problemTitle, finalCode, feedback, transcript } = context ?? {};
 
@@ -28,13 +60,7 @@ Summary: ${feedback?.summary ?? ''}
 
 Transcript excerpt: ${(transcript ?? []).slice(-4).map(t => `${t.role}: ${t.text}`).join('\n')}
 
-You ONLY answer questions about:
-- This specific coding problem and solution
-- The candidate's performance and how to improve
-- Algorithms, data structures, complexity relevant to this problem
-- Interview techniques and communication
-
-If the user asks about anything unrelated to this interview session or software engineering, respond with exactly: "I can only help with questions about your interview session and coding performance."
+You ONLY answer questions about this interview session, the candidate's code and performance, and relevant algorithms/data structures. If the question is unrelated, respond with exactly: "${BLOCKED_REPLY}"
 
 Be concise and actionable.`;
 
@@ -51,7 +77,7 @@ Be concise and actionable.`;
       contents,
     });
     const reply = result.text?.trim() ?? '';
-    const blocked = reply === 'I can only help with questions about your interview session and coding performance.';
+    const blocked = reply === BLOCKED_REPLY;
     return res.status(200).json({ reply, blocked });
   } catch (e) {
     console.error('Gemini chat error:', e);
