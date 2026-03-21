@@ -77,7 +77,7 @@ Be concise and actionable.`;
       contents,
     });
     const reply = result.text?.trim() ?? '';
-    const blocked = reply === BLOCKED_REPLY;
+    const blocked = reply.toLowerCase().includes('i can only help with questions about your interview');
     return res.status(200).json({ reply, blocked });
   } catch (e) {
     console.error('Gemini chat error:', e);
