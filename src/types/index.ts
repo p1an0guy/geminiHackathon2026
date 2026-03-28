@@ -80,6 +80,8 @@ export interface SessionRecord {
 
 export type SubmitState = 'idle' | 'executing' | 'scoring' | 'saving' | 'done' | 'error';
 
+export type LiveConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error';
+
 export interface InterviewState {
   problem: LeetCodeProblem | null;
   language: SupportedLanguage;
@@ -94,4 +96,10 @@ export interface InterviewState {
   feedback: TechnicalFeedback | null;
   submitState: SubmitState;
   submitError: string | null;
+  // Live API state
+  liveConnectionState: LiveConnectionState;
+  isModelSpeaking: boolean;
+  inputTranscriptDraft: string;
+  outputTranscriptDraft: string;
+  voiceError: string | null;
 }

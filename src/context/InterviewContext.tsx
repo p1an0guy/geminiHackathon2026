@@ -8,6 +8,7 @@ import type {
   ExecutionResult,
   TechnicalFeedback,
   SubmitState,
+  LiveConnectionState,
 } from '../types';
 
 const initialState: InterviewState = {
@@ -24,6 +25,12 @@ const initialState: InterviewState = {
   feedback: null,
   submitState: 'idle',
   submitError: null,
+  // Live API state
+  liveConnectionState: 'disconnected',
+  isModelSpeaking: false,
+  inputTranscriptDraft: '',
+  outputTranscriptDraft: '',
+  voiceError: null,
 };
 
 type Action =
@@ -39,7 +46,16 @@ type Action =
   | { type: 'SET_INTERVIEWER_THINKING'; value: boolean }
   | { type: 'SET_FEEDBACK'; feedback: TechnicalFeedback }
   | { type: 'SET_SUBMIT_STATE'; state: SubmitState; error?: string }
-  | { type: 'RESET' };
+  | { type: 'RESET' }
+  // Live API actions
+  | { type: 'SET_LIVE_CONNECTION_STATE'; state: LiveConnectionState }
+  | { type: 'SET_MODEL_SPEAKING'; value: boolean }
+  | { type: 'SET_INPUT_TRANSCRIPT_DRAFT'; text: string }
+  | { type: 'SET_OUTPUT_TRANSCRIPT_DRAFT'; text: string }
+  | { type: 'FINALIZE_USER_TURN'; text: string }
+  | { type: 'FINALIZE_INTERVIEWER_TURN'; text: string }
+  | { type: 'CLEAR_TRANSCRIPT_DRAFTS' }
+  | { type: 'SET_VOICE_ERROR'; error: string | null };
 
 function reducer(state: InterviewState, action: Action): InterviewState {
   switch (action.type) {
@@ -69,6 +85,31 @@ function reducer(state: InterviewState, action: Action): InterviewState {
       return { ...state, submitState: action.state, submitError: action.error ?? null };
     case 'RESET':
       return initialState;
+    // Live API actions
+    case 'SET_LIVE_CONNECTION_STATE':
+      return { ...state, liveConnectionState: action.state };
+    case 'SET_MODEL_SPEAKING':
+      return { ...state, isModelSpeaking: action.value };
+    case 'SET_INPUT_TRANSCRIPT_DRAFT':
+      return { ...state, inputTranscriptDraft: action.text };
+    case 'SET_OUTPUT_TRANSCRIPT_DRAFT':
+      return { ...state, outputTranscriptDraft: action.text };
+    case 'FINALIZE_USER_TURN':
+      return {
+        ...state,
+        turns: [...state.turns, { role: 'user', text: action.text, timestamp: Date.now() }],
+        inputTranscriptDraft: '',
+      };
+    case 'FINALIZE_INTERVIEWER_TURN':
+      return {
+        ...state,
+        turns: [...state.turns, { role: 'interviewer', text: action.text, timestamp: Date.now() }],
+        outputTranscriptDraft: '',
+      };
+    case 'CLEAR_TRANSCRIPT_DRAFTS':
+      return { ...state, inputTranscriptDraft: '', outputTranscriptDraft: '' };
+    case 'SET_VOICE_ERROR':
+      return { ...state, voiceError: action.error };
     default:
       return state;
   }
